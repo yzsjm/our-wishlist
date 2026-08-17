@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>我们的心愿小栈</title>
+
+<!-- Tailwind CSS（官方 CDN，无需本地构建） -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // Tailwind 轻量主题扩展（柔和情侣色）
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          blush:   '#ffe4ec', // 淡粉
+          skysoft: '#e3f0ff', // 浅蓝
+          rose2:   '#f9a8c4',
+          blue2:   '#9cc4f5',
+        },
+        fontFamily: {
+          round: ['"PingFang SC"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
+        },
+      },
+    },
+  };
+</script>
+
+<style>
+  /* ===== 全局背景：淡粉 + 浅蓝低饱和渐变 ===== */
+  body {
+    background: linear-gradient(135deg, #ffe4ec 0%, #fef0f4 35%, #eef5ff 100%);
+    min-height: 100vh;
+  }
+
+  /* ===== 柔和淡入动画 ===== */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .fade-in { animation: fadeIn 0.5s ease both; }
+
+  /* ===== 卡片悬浮过渡 ===== */
+  .wish-card { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+  .wish-card:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(180, 150, 200, 0.18); }
+
+  /* ===== 已完成：柔和灰度弱化 ===== */
+  .done-card { filter: grayscale(0.75); opacity: 0.62; }
+  .done-card:hover { filter: grayscale(0.35); opacity: 0.85; }
+
+  /* ===== 爱心小装饰 ===== */
+  .heart { color: #f48fb1; }
+
+  /* ===== 弹窗遮罩 ===== */
+  .modal-mask {
+    background: rgba(80, 60, 90, 0.28);
+    backdrop-filter: blur(2px);
+  }
+
+  /* 自定义滚动条（留言区） */
+  .scroll-soft::-webkit-scrollbar { width: 6px; }
+  .scroll-soft::-webkit-scrollbar-thumb { background: #f3c6d6; border-radius: 6px; }
+</style>
+</head>
+
+<body class="font-round text-gray-700">
+
+<!-- ===================== 顶部栏 ===================== -->
+<header class="sticky top-0 z-20 bg-white/70 backdrop-blur border-b border-pink-100">
+  <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
+    <!-- 标题 + 爱心 -->
+    <div class="flex items-center gap-2 mr-auto">
+      <span class="heart text-2xl">♥</span>
+      <h1 class="text-lg sm:text-xl font-semibold text-pink-500">我们的心愿小栈</h1>
+    </div>
+
+    <!-- 预算汇总统计 -->
+    <div id="statBar" class="flex items-center gap-2 text-xs sm:text-sm"></div>
+
+    <!-- 身份切换按钮 -->
+    <button id="btnSwitchIdentity"
+      class="px-3 py-1.5 rounded-full bg-blue-50 text-blue-500 border border-blue-100 hover:bg-blue-100 transition text-sm whitespace-nowrap">
+      身份：<span id="identityLabel">—</span> · 切换
+    </button>
+  </div>
+</header>
+
+<!-- ===================== 主体：双栏（移动端上下） ===================== -->
+<main class="max-w-5xl mx-auto px-4 py-5">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <!-- 左 / 上：我的心愿 -->
+    <section>
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-2 h-2 rounded-full bg-pink-400"></span>
+        <h2 class="font-semibold text-gray-700">我的心愿清单</h2>
+        <span id="mineCount" class="text-xs text-gray-400"></span>
+      </div>
+      <div id="mineList" class="space-y-4"></div>
+    </section>
+
+    <!-- 右 / 下：TA的心愿 -->
+    <section>
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+        <h2 class="font-semibold text-gray-700">TA的心愿清单</h2>
+        <span id="otherCount" class="text-xs text-gray-400"></span>
+      </div>
+      <div id="otherList" class="space-y-4"></div>
+    </section>
+  </div>
+</main>
+
+<!-- ===================== 悬浮新增按钮 ===================== -->
+<button id="btnAdd"
+  class="fixed bottom-6 right-6 z-30 w-14 h-14 rounded-full bg-pink-400 text-white text-3xl shadow-lg hover:bg-pink-500 hover:scale-105 transition flex items-center justify-center">
+  +
+</button>
+
+<!-- ===================== 身份选择弹窗（首次进入） ===================== -->
+<div id="identityModal" class="fixed inset-0 z-40 hidden items-center justify-center modal-mask">
+  <div class="bg-white rounded-3xl p-7 w-[88%] max-w-sm text-center shadow-xl fade-in">
+    <div class="heart text-3xl mb-2">♥</div>
+    <h3 class="text-lg font-semibold text-pink-500 mb-1">欢迎来到我们的心愿小栈</h3>
+    <p class="text-sm text-gray-500 mb-5">请选择你的身份，开启专属心愿清单</p>
+    <div class="flex gap-3">
+      <button data-identity="male"
+        class="flex-1 py-3 rounded-2xl bg-blue-50 text-blue-500 font-medium hover:bg-blue-100 transition">
+        我是男生
+      </button>
+      <button data-identity="female"
+        class="flex-1 py-3 rounded-2xl bg-pink-50 text-pink-500 font-medium hover:bg-pink-100 transition">
+        我是女生
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 心愿表单弹窗（新增 / 编辑） ===================== -->
+<div id="formModal" class="fixed inset-0 z-40 hidden items-center justify-center modal-mask p-4">
+  <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-xl fade-in">
+    <h3 id="formTitle" class="text-lg font-semibold text-pink-500 mb-4">新增心愿</h3>
+    <form id="wishForm" class="space-y-3">
+      <input type="hidden" id="wishId" />
+
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">心愿标题 <span class="text-pink-400">*</span></label>
+        <input id="fTitle" required maxlength="60"
+          class="w-full px-3 py-2 rounded-xl border border-pink-100 focus:border-pink-300 outline-none"
+          placeholder="例如：一起去看海" />
+      </div>
+
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">详细描述</label>
+        <textarea id="fDesc" rows="2" maxlength="300"
+          class="w-full px-3 py-2 rounded-xl border border-pink-100 focus:border-pink-300 outline-none resize-none"
+          placeholder="选填，写下你的小心愿～"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">预估预算（元）</label>
+        <input id="fBudget" type="number" min="0" step="0.01"
+          class="w-full px-3 py-2 rounded-xl border border-pink-100 focus:border-pink-300 outline-none"
+          placeholder="选填，例如 199" />
+      </div>
+
+      <div>
+        <label class="block text-sm text-gray-600 mb-1">商品图片链接</label>
+        <input id="fImage" type="url"
+          class="w-full px-3 py-2 rounded-xl border border-pink-100 focus:border-pink-300 outline-none"
+          placeholder="选填，https://..." />
+      </div>
+
+      <div class="flex gap-3 pt-2">
+        <button type="button" id="btnCancelForm"
+          class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition">取消</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl bg-pink-400 text-white hover:bg-pink-500 transition">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== 留言弹窗 ===================== -->
+<div id="commentModal" class="fixed inset-0 z-40 hidden items-center justify-center modal-mask p-4">
+  <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-xl fade-in">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-lg font-semibold text-pink-500">留言互动</h3>
+      <button id="btnCloseComment" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+    <div id="commentWishInfo" class="text-sm text-gray-500 mb-3 bg-pink-50 rounded-xl px-3 py-2"></div>
+    <div id="commentList" class="space-y-2 max-h-52 overflow-y-auto scroll-soft mb-3 pr-1"></div>
+    <div class="flex gap-2">
+      <input id="commentInput" maxlength="200"
+        class="flex-1 px-3 py-2 rounded-xl border border-pink-100 focus:border-pink-300 outline-none"
+        placeholder="给对方写句悄悄话…" />
+      <button id="btnSendComment"
+        class="px-4 py-2 rounded-xl bg-blue-400 text-white hover:bg-blue-500 transition whitespace-nowrap">发送</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Firebase SDK（compat 版，简单稳定） ===================== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<script>
+/* =====================================================================
+ *  我们的心愿小栈 —— 核心逻辑
+ *  单文件 / Tailwind + JS + Firebase Realtime Database
+ * ===================================================================== */
+
+/* ============ ① Firebase 配置区域（请替换为你自己的配置） ============ */
+const firebaseConfig = {
+  apiKey:            "YOUR_API_KEY",
+  authDomain:        "YOUR_PROJECT.firebaseapp.com",
+  databaseURL:       "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId:         "YOUR_PROJECT",
+  storageBucket:     "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId:             "YOUR_APP_ID"
+};
+// 心愿数据在实时数据库中的根节点（可自定义）
+const DB_PATH = "wishes";
+/* ============ 配置区域结束 ============ */
+
+
+/* ============ ② 全局状态 ============ */
+let dbRef = null;            // 数据库引用
+let allWishes = {};          // 全部心愿：{ id: {...} }
+let currentIdentity = null;  // 'male' | 'female'
+let activeCommentId = null;  // 当前正在留言的心愿 id
+const IDENTITY_KEY = "wish_identity";
+
+
+/* ============ ③ 身份管理 ============ */
+function loadIdentity() {
+  currentIdentity = localStorage.getItem(IDENTITY_KEY);
+  if (!currentIdentity) currentIdentity = null;
+  updateIdentityUI();
+}
+function saveIdentity(id) {
+  currentIdentity = id;
+  localStorage.setItem(IDENTITY_KEY, id);
+  updateIdentityUI();
+  renderAll();
+}
+function updateIdentityUI() {
+  const label = document.getElementById("identityLabel");
+  if (label) label.textContent = currentIdentity === "male" ? "男生" : currentIdentity === "female" ? "女生" : "未选择";
+}
+function otherIdentity() {
+  return currentIdentity === "male" ? "female" : "male";
+}
+function identityText(id) {
+  return id === "male" ? "男生" : "女生";
+}
+
+
+/* ============ ④ 工具函数 ============ */
+// HTML 转义，防止用户输入破坏页面 / 注入
+function escapeHtml(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+// 仅允许 http/https 图片链接，避免 javascript: 等危险协议
+function safeImageUrl(url) {
+  if (!url) return "";
+  const u = String(url).trim();
+  return /^https?:\/\//i.test(u) ? u : "";
+}
+function formatMoney(n) {
+  const v = Number(n) || 0;
+  return v.toLocaleString("zh-CN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+
+/* ============ ⑤ 数据读写 + 实时监听 ============ */
+function initFirebase() {
+  firebase.initializeApp(firebaseConfig);
+  dbRef = firebase.database().ref(DB_PATH);
+
+  // 实时监听：任意一端修改，所有打开的页面自动刷新
+  dbRef.on("value", (snapshot) => {
+    allWishes = snapshot.val() || {};
+    renderAll();
+  }, (err) => {
+    alert("连接云端失败，请检查 Firebase 配置或网络。\n" + err.message);
+  });
+}
+
+// 校验：是否有权操作该心愿（仅本人可改）
+function canEdit(wish) {
+  return wish && wish.creator === currentIdentity;
+}
+
+// 新增 / 更新心愿
+function saveWish(formData, id) {
+  if (!canEdit({ creator: id ? (allWishes[id] && allWishes[id].creator) : currentIdentity })) {
+    alert("权限不足：只能修改自己的心愿 ❤");
+    return;
+  }
+  const data = {
+    title:   formData.title,
+    desc:    formData.desc,
+    budget:  formData.budget,
+    image:   formData.image,
+    status:  id ? (allWishes[id].status || "pending") : "pending", // 状态保留/默认待实现
+    creator: id ? allWishes[id].creator : currentIdentity,          // 创建人不可篡改
+    createdAt: id ? allWishes[id].createdAt : Date.now(),
+    comments: id ? (allWishes[id].comments || {}) : {},
+  };
+  if (id) {
+    dbRef.child(id).update(data);
+  } else {
+    dbRef.push(data);
+  }
+}
+
+// 删除心愿（仅本人）
+function deleteWish(id) {
+  const w = allWishes[id];
+  if (!canEdit(w)) { alert("权限不足：不能删除对方的心愿 ❤"); return; }
+  if (!confirm("确定删除这条心愿吗？")) return;
+  dbRef.child(id).remove();
+}
+
+// 切换完成状态（仅本人）
+function toggleStatus(id) {
+  const w = allWishes[id];
+  if (!canEdit(w)) { alert("权限不足：不能修改对方的心愿 ❤"); return; }
+  const next = w.status === "done" ? "pending" : "done";
+  dbRef.child(id).update({ status: next });
+}
+
+// 添加留言（任意一方都可在对方心愿下留言）
+function addComment(id, text) {
+  const w = allWishes[id];
+  if (!w) return;
+  const cid = dbRef.child(id).child("comments").push().key;
+  dbRef.child(id).child("comments").child(cid).set({
+    text: text,
+    author: currentIdentity,
+    createdAt: Date.now(),
+  });
+}
+
+
+/* ============ ⑥ 渲染 ============ */
+function renderAll() {
+  renderStats();
+  renderList();
+}
+
+// 预算汇总统计
+function renderStats() {
+  let maleSum = 0, femaleSum = 0, maleN = 0, femaleN = 0;
+  Object.values(allWishes).forEach(w => {
+    const b = Number(w.budget) || 0;
+    if (w.creator === "male")   { maleSum += b;   maleN++; }
+    if (w.creator === "female") { femaleSum += b; femaleN++; }
+  });
+  const total = maleSum + femaleSum;
+  document.getElementById("statBar").innerHTML = `
+    <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-500">${identityText("male")} ${formatMoney(maleSum)} 元 · ${maleN}</span>
+    <span class="px-2.5 py-1 rounded-full bg-pink-50 text-pink-500">${identityText("female")} ${formatMoney(femaleSum)} 元 · ${femaleN}</span>
+    <span class="px-2.5 py-1 rounded-full bg-purple-50 text-purple-500">合计 ${formatMoney(total)} 元</span>
+  `;
+}
+
+// 单张心愿卡片 HTML
+function wishCardHtml(id, w) {
+  const mine = w.creator === currentIdentity;
+  const done = w.status === "done";
+  const img = safeImageUrl(w.image);
+  const commentCount = w.comments ? Object.keys(w.comments).length : 0;
+
+  // 操作按钮：本人显示；对方隐藏全部修改按钮
+  const actions = mine ? `
+    <div class="flex gap-2 mt-3">
+      <button data-act="status" data-id="${id}"
+        class="text-xs px-3 py-1.5 rounded-full ${done ? 'bg-gray-100 text-gray-500' : 'bg-green-50 text-green-500'} hover:opacity-80 transition">
+        ${done ? "↩ 标记为待实现" : "✓ 已完成"}
+      </button>
+      <button data-act="edit" data-id="${id}"
+        class="text-xs px-3 py-1.5 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-100 transition">✎ 编辑</button>
+      <button data-act="delete" data-id="${id}"
+        class="text-xs px-3 py-1.5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 transition">🗑 删除</button>
+    </div>` : "";
+
+  return `
+  <div class="wish-card fade-in bg-white rounded-3xl p-4 shadow-sm border border-pink-50 ${done ? 'done-card' : ''}">
+    <div class="flex items-start justify-between gap-2">
+      <div class="font-semibold text-gray-800 ${done ? 'line-through' : ''}">${escapeHtml(w.title)}</div>
+      <span class="shrink-0 text-[11px] px-2 py-0.5 rounded-full ${mine ? 'bg-pink-100 text-pink-500' : 'bg-blue-100 text-blue-500'}">
+        ${mine ? "我的心愿" : "TA的心愿"}
+      </span>
+    </div>
+
+    ${w.desc ? `<p class="text-sm text-gray-500 mt-1 whitespace-pre-wrap">${escapeHtml(w.desc)}</p>` : ""}
+    ${w.budget ? `<p class="text-sm text-purple-400 mt-1">💰 预估预算：${formatMoney(w.budget)} 元</p>` : ""}
+
+    ${img ? `<img src="${escapeHtml(img)}" alt="心愿图片" onerror="this.style.display='none'"
+        class="mt-2 w-full max-h-48 object-cover rounded-2xl" />` : ""}
+
+    ${actions}
+
+    <div class="mt-3 pt-2 border-t border-gray-50 flex items-center justify-between">
+      <button data-act="comment" data-id="${id}"
+        class="text-xs text-blue-400 hover:text-blue-500 transition">💬 留言${commentCount ? `（${commentCount}）` : ""}</button>
+      <span class="text-[11px] text-gray-300">${identityText(w.creator)} 创建</span>
+    </div>
+  </div>`;
+}
+
+// 渲染双栏列表
+function renderList() {
+  const mineIds = [], otherIds = [];
+  Object.entries(allWishes).forEach(([id, w]) => {
+    (w.creator === currentIdentity ? mineIds : otherIds).push([id, w]);
+  });
+  // 按创建时间倒序（新在上）
+  const sortFn = (a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0);
+  mineIds.sort(sortFn); otherIds.sort(sortFn);
+
+  const mineEl = document.getElementById("mineList");
+  const otherEl = document.getElementById("otherList");
+  mineEl.innerHTML  = mineIds.length  ? mineIds.map(([id, w])  => wishCardHtml(id, w)).join("")
+                                          : emptyHint("还没有心愿，点右下角 + 添加吧 ♥");
+  otherEl.innerHTML = otherIds.length ? otherIds.map(([id, w]) => wishCardHtml(id, w)).join("")
+                                          : emptyHint("对方还没添加心愿哦～");
+
+  document.getElementById("mineCount").textContent  = `（${mineIds.length}）`;
+  document.getElementById("otherCount").textContent = `（${otherIds.length}）`;
+}
+function emptyHint(txt) {
+  return `<div class="text-center text-sm text-gray-300 py-8">${txt}</div>`;
+}
+
+
+/* ============ ⑦ 弹窗控制 ============ */
+// 身份弹窗
+function showIdentityModal() {
+  const m = document.getElementById("identityModal");
+  m.classList.remove("hidden"); m.classList.add("flex");
+}
+function hideIdentityModal() {
+  const m = document.getElementById("identityModal");
+  m.classList.add("hidden"); m.classList.remove("flex");
+}
+
+// 表单弹窗（新增 / 编辑）
+function openForm(id) {
+  const form = document.getElementById("wishForm");
+  form.reset();
+  document.getElementById("wishId").value = id || "";
+  if (id) {
+    const w = allWishes[id];
+    if (!canEdit(w)) { alert("权限不足：不能编辑对方的心愿 ❤"); return; }
+    document.getElementById("formTitle").textContent = "编辑心愿";
+    document.getElementById("fTitle").value  = w.title || "";
+    document.getElementById("fDesc").value   = w.desc || "";
+    document.getElementById("fBudget").value = w.budget || "";
+    document.getElementById("fImage").value  = w.image || "";
+  } else {
+    document.getElementById("formTitle").textContent = "新增心愿";
+  }
+  const m = document.getElementById("formModal");
+  m.classList.remove("hidden"); m.classList.add("flex");
+  document.getElementById("fTitle").focus();
+}
+function closeForm() {
+  const m = document.getElementById("formModal");
+  m.classList.add("hidden"); m.classList.remove("flex");
+}
+
+// 留言弹窗
+function openComment(id) {
+  activeCommentId = id;
+  const w = allWishes[id];
+  document.getElementById("commentWishInfo").textContent = "心愿：" + (w.title || "");
+  renderComments();
+  const m = document.getElementById("commentModal");
+  m.classList.remove("hidden"); m.classList.add("flex");
+  document.getElementById("commentInput").focus();
+}
+function closeComment() {
+  activeCommentId = null;
+  const m = document.getElementById("commentModal");
+  m.classList.add("hidden"); m.classList.remove("flex");
+}
+function renderComments() {
+  const w = allWishes[activeCommentId];
+  const box = document.getElementById("commentList");
+  if (!w || !w.comments) { box.innerHTML = `<div class="text-center text-sm text-gray-300 py-4">还没有留言，快来互动～</div>`; return; }
+  const list = Object.entries(w.comments).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+  box.innerHTML = list.map(([cid, c]) => {
+    const mine = c.author === currentIdentity;
+    return `
+    <div class="flex ${mine ? 'justify-end' : 'justify-start'}">
+      <div class="max-w-[80%] px-3 py-2 rounded-2xl text-sm ${mine ? 'bg-pink-100 text-pink-600' : 'bg-blue-100 text-blue-600'}">
+        <div class="text-[11px] opacity-70 mb-0.5">${identityText(c.author)}</div>
+        <div class="whitespace-pre-wrap">${escapeHtml(c.text)}</div>
+      </div>
+    </div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+
+/* ============ ⑧ 事件绑定 ============ */
+// 身份选择
+document.querySelectorAll("#identityModal [data-identity]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    saveIdentity(btn.dataset.identity);
+    hideIdentityModal();
+  });
+});
+// 身份切换按钮
+document.getElementById("btnSwitchIdentity").addEventListener("click", showIdentityModal);
+// 新增按钮
+document.getElementById("btnAdd").addEventListener("click", () => {
+  if (!currentIdentity) { showIdentityModal(); return; }
+  openForm(null);
+});
+// 表单提交
+document.getElementById("wishForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = document.getElementById("wishId").value || null;
+  const title = document.getElementById("fTitle").value.trim();
+  if (!title) { alert("请填写心愿标题"); return; }
+  saveWish({
+    title:  title,
+    desc:   document.getElementById("fDesc").value.trim(),
+    budget: document.getElementById("fBudget").value || 0,
+    image:  document.getElementById("fImage").value.trim(),
+  }, id);
+  closeForm();
+});
+document.getElementById("btnCancelForm").addEventListener("click", closeForm);
+
+// 卡片操作（事件委托）
+document.querySelector("main").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id, act = btn.dataset.act;
+  if (act === "edit")        openForm(id);
+  else if (act === "delete") deleteWish(id);
+  else if (act === "status") toggleStatus(id);
+  else if (act === "comment") openComment(id);
+});
+
+// 留言弹窗
+document.getElementById("btnCloseComment").addEventListener("click", closeComment);
+document.getElementById("btnSendComment").addEventListener("click", () => {
+  const txt = document.getElementById("commentInput").value.trim();
+  if (!txt) return;
+  addComment(activeCommentId, txt);
+  document.getElementById("commentInput").value = "";
+});
+document.getElementById("commentInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") document.getElementById("btnSendComment").click();
+});
+// 点击遮罩关闭弹窗
+document.querySelectorAll(".modal-mask").forEach(mask => {
+  mask.addEventListener("click", (e) => { if (e.target === mask) mask.classList.add("hidden"), mask.classList.remove("flex"); });
+});
+
+
+/* ============ ⑨ 初始化 ============ */
+loadIdentity();
+initFirebase();
+// 首次进入未选身份 → 弹窗
+if (!currentIdentity) showIdentityModal();
+</script>
+</body>
+</html>
